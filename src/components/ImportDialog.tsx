@@ -40,9 +40,9 @@ export function ImportDialog({ open, onOpenChange, onImport, discreet = false }:
     <Dialog.Root open={open} onOpenChange={(value) => { if (!busy) { setError(''); onOpenChange(value); } }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="import-dialog" aria-describedby="import-description">
+        <Dialog.Content className="import-dialog" aria-describedby="import-description" tabIndex={0}>
           <div className="dialog-header"><div className="dialog-mark"><FileText size={22} strokeWidth={1.7} aria-hidden="true" /></div><Dialog.Close asChild><IconButton label="关闭导入窗口" icon={<X size={19} />} disabled={busy} /></Dialog.Close></div>
-          <Dialog.Title className="dialog-title">{discreet ? '新建本地会话' : '把故事带进来。'}</Dialog.Title>
+          <Dialog.Title className="dialog-title">导入原文</Dialog.Title>
           <Dialog.Description id="import-description" className="dialog-description">{discreet ? '选择本地 TXT 或 EPUB 文件。内容只在当前浏览器处理，不会发送到服务器。' : '选择一本你拥有阅读权限的书。所有解析和阅读都在当前浏览器完成，原文不会发送到服务器。'}</Dialog.Description>
           <label className={`drop-zone ${dragging ? 'drop-zone--active' : ''}`} onDragEnter={() => setDragging(true)} onDragLeave={() => setDragging(false)} onDragOver={(event) => event.preventDefault()} onDrop={handleDrop}>
             <input type="file" accept=".txt,.epub" onChange={handleInput} disabled={busy} aria-label="选择 TXT 或 EPUB 文件" />

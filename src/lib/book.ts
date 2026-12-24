@@ -4,6 +4,7 @@ export type Chapter = { title: string; paragraphs: string[] };
 export type Book = {
   id: string;
   title: string;
+  conversationName?: string;
   source: string;
   chapters: Chapter[];
   currentIndex: number;

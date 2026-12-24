@@ -4,11 +4,13 @@ import { DEFAULT_DIALOG_RATIO, DIALOG_RATIO_KEY, isDialogRatio, isRightBubble, p
 beforeEach(() => localStorage.clear());
 
 describe('dialog ratio validation', () => {
-  it('accepts only literal integer input in [1, 99]', () => {
-    for (const valid of ['1', '9', '10', '99']) expect(parseRatioPart(valid)).toBe(Number(valid));
-    for (const invalid of ['', '0', '100', '-1', '1.5', '1e1', '01', ' 2 ', 'abc']) expect(parseRatioPart(invalid)).toBeNull();
+  it('accepts only literal integer input in [0, 99] and rejects 0:0', () => {
+    for (const valid of ['0', '1', '9', '10', '99']) expect(parseRatioPart(valid)).toBe(Number(valid));
+    for (const invalid of ['', '100', '-1', '1.5', '1e1', '01', ' 2 ', 'abc']) expect(parseRatioPart(invalid)).toBeNull();
     expect(isDialogRatio({ left: 1, right: 99 })).toBe(true);
-    for (const invalid of [{ left: 0, right: 1 }, { left: 1, right: '1' }, { left: 1.5, right: 1 }, { left: true, right: 1 }, null]) expect(isDialogRatio(invalid)).toBe(false);
+    expect(isDialogRatio({ left: 0, right: 99 })).toBe(true);
+    expect(isDialogRatio({ left: 99, right: 0 })).toBe(true);
+    for (const invalid of [{ left: 0, right: 0 }, { left: 1, right: '1' }, { left: 1.5, right: 1 }, { left: true, right: 1 }, null]) expect(isDialogRatio(invalid)).toBe(false);
   });
 
   it('defaults to 1:1 on absent or malformed storage and restores a saved ratio', () => {
@@ -19,6 +21,10 @@ describe('dialog ratio validation', () => {
     expect(readDialogRatio()).toEqual(DEFAULT_DIALOG_RATIO);
     localStorage.setItem(DIALOG_RATIO_KEY, JSON.stringify({ left: 2, right: 3 }));
     expect(readDialogRatio()).toEqual({ left: 2, right: 3 });
+    localStorage.setItem(DIALOG_RATIO_KEY, JSON.stringify({ left: 0, right: 3 }));
+    expect(readDialogRatio()).toEqual({ left: 0, right: 3 });
+    localStorage.setItem(DIALOG_RATIO_KEY, JSON.stringify({ left: 0, right: 0 }));
+    expect(readDialogRatio()).toEqual(DEFAULT_DIALOG_RATIO);
   });
 });
 
@@ -37,5 +43,7 @@ describe('paragraph placement', () => {
     expect(isRightBubble(1, { left: 99, right: 1 })).toBe(false);
     expect(isRightBubble(98, { left: 1, right: 99 })).toBe(true);
     expect(isRightBubble(99, { left: 1, right: 99 })).toBe(false);
+    expect(Array.from({ length: 6 }, (_, i) => isRightBubble(i, { left: 0, right: 3 }))).toEqual([true, true, true, true, true, true]);
+    expect(Array.from({ length: 6 }, (_, i) => isRightBubble(i, { left: 3, right: 0 }))).toEqual([false, false, false, false, false, false]);
   });
 });

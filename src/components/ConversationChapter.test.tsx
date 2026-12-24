@@ -39,4 +39,13 @@ describe('conversation content boundaries', () => {
     expect([...document.querySelectorAll('.conversation-row')].map((row) => row.classList.contains('conversation-row--mine'))).toEqual([true, true, true, false, false, true]);
     expect([...document.querySelectorAll('.conversation-bubble')].map((bubble) => bubble.textContent)).toEqual(['一', '二', '三', '四', '五', '六']);
   });
+
+  it('shows all original paragraphs on one side when the other side is zero', () => {
+    for (const [ratio, expectedMine] of [[{ left: 0, right: 2 }, true], [{ left: 2, right: 0 }, false]] as const) {
+      const html = renderToStaticMarkup(<ConversationChapter chapter={chapters[0]} chapterIndex={0} precedingParagraphs={0} ratio={ratio} />);
+      const document = new DOMParser().parseFromString(html, 'text/html');
+      expect([...document.querySelectorAll('.conversation-row')].map((row) => row.classList.contains('conversation-row--mine'))).toEqual([expectedMine, expectedMine]);
+      expect([...document.querySelectorAll('.conversation-bubble')].map((bubble) => bubble.textContent)).toEqual(chapters[0].paragraphs);
+    }
+  });
 });
