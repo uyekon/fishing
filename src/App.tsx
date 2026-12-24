@@ -3,10 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionButton, IconButton } from './components/Buttons';
 import { ChapterMessage } from './components/ChapterMessage';
 import { ConversationChapter } from './components/ConversationChapter';
+import { ConversationSettings } from './components/ConversationSettings';
 import { ImportDialog } from './components/ImportDialog';
 import { ReaderControls } from './components/ReaderControls';
 import { Sidebar } from './components/Sidebar';
 import { nextChapterIndex, parseBookFile, type Book } from './lib/book';
+import { DIALOG_RATIO_KEY, readDialogRatio, type DialogRatio } from './lib/dialogRatio';
 import { sampleBook } from './lib/sample';
 import { listBooks, removeBook, saveBook } from './lib/storage';
 
@@ -21,7 +23,7 @@ function readTheme(): Theme {
   } catch { return 'conversation'; }
 }
 
-const themeNames: Record<Theme, string> = { claude: 'Claude 界面', gpt: 'GPT 界面', conversation: '对话界面' };
+const themeNames: Record<Theme, string> = { claude: '经典阅读视图', gpt: 'GPT 界面', conversation: 'Claude 视图' };
 const nextTheme: Record<Theme, Theme> = { claude: 'gpt', gpt: 'conversation', conversation: 'claude' };
 
 function readSelected(): string {
@@ -33,6 +35,8 @@ export default function App() {
   const [books, setBooks] = useState<Book[]>([sampleBook]);
   const [selectedId, setSelectedId] = useState(readSelected);
   const [importOpen, setImportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dialogRatio, setDialogRatio] = useState<DialogRatio>(readDialogRatio);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -100,7 +104,7 @@ export default function App() {
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
-      if (event.key !== 'Enter' || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || importOpen || sidebarOpen || busyRef.current) return;
+      if (event.key !== 'Enter' || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || importOpen || settingsOpen || sidebarOpen || busyRef.current) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.closest('button, a, input, textarea, select, [contenteditable="true"], [role="dialog"]'))) return;
       if (book && book.currentIndex < book.chapters.length - 1) {
@@ -110,7 +114,18 @@ export default function App() {
     }
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [book, importOpen, sidebarOpen, nextChapter]);
+  }, [book, importOpen, settingsOpen, sidebarOpen, nextChapter]);
+
+  function saveDialogRatio(ratio: DialogRatio): boolean {
+    try {
+      localStorage.setItem(DIALOG_RATIO_KEY, JSON.stringify(ratio));
+      setDialogRatio(ratio);
+      setNotice('');
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) { if (event.key === 'Escape') setSidebarOpen(false); }
@@ -147,7 +162,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar books={books} selectedId={book?.id ?? sampleBook.id} onSelect={selectBook} onImport={() => setImportOpen(true)} onRemove={(id) => { void deleteBook(id); }} onChooseChapter={(index) => { void chooseChapter(index); }} open={sidebarOpen} onClose={() => setSidebarOpen(false)} discreet={isConversation} />
+      <Sidebar books={books} selectedId={book?.id ?? sampleBook.id} onSelect={selectBook} onImport={() => setImportOpen(true)} onRemove={(id) => { void deleteBook(id); }} onChooseChapter={(index) => { void chooseChapter(index); }} open={sidebarOpen} onClose={() => setSidebarOpen(false)} discreet={isConversation} onSettings={() => setSettingsOpen(true)} />
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-start"><IconButton className="mobile-menu" label="打开侧栏" icon={<Menu size={20} />} onClick={() => setSidebarOpen(true)} /><span className="workspace-title">{isConversation ? '新的对话' : theme === 'claude' ? '阅读空间' : '隐读'} <ChevronDown size={14} aria-hidden="true" /></span>{!isConversation && <><span className="topbar-divider" aria-hidden="true" /><span className="workspace-book" title={book?.title}>{book?.title}</span></>}</div>
@@ -155,13 +170,14 @@ export default function App() {
         </header>
         <main className="reading-scroll" ref={contentRef} id="main-content">
           <div className="reading-container">
-            {loading ? <div className="state-panel" role="status"><BookOpenText size={26} aria-hidden="true" /><p>{isConversation ? '正在加载会话…' : '正在打开本地书架…'}</p></div> : book ? book.chapters.slice(0, book.currentIndex + 1).map((chapter, index) => isConversation ? <ConversationChapter key={`${book.id}:${index}`} chapter={chapter} chapterIndex={index} precedingParagraphs={book.chapters.slice(0, index).reduce((sum, previous) => sum + previous.paragraphs.length, 0)} /> : <ChapterMessage key={`${book.id}:${index}`} book={book} chapter={chapter} chapterIndex={index} isSample={book.id === sampleBook.id} />) : <div className="state-panel"><BookOpenText size={30} aria-hidden="true" /><h1>还没有会话</h1><p>选择本地文件，开始新的会话。</p><ActionButton variant="primary" onClick={() => setImportOpen(true)}>新建会话</ActionButton></div>}
+            {loading ? <div className="state-panel" role="status"><BookOpenText size={26} aria-hidden="true" /><p>{isConversation ? '正在加载会话…' : '正在打开本地书架…'}</p></div> : book ? book.chapters.slice(0, book.currentIndex + 1).map((chapter, index) => isConversation ? <ConversationChapter key={`${book.id}:${index}`} chapter={chapter} chapterIndex={index} precedingParagraphs={book.chapters.slice(0, index).reduce((sum, previous) => sum + previous.paragraphs.length, 0)} ratio={dialogRatio} /> : <ChapterMessage key={`${book.id}:${index}`} book={book} chapter={chapter} chapterIndex={index} isSample={book.id === sampleBook.id} />) : <div className="state-panel"><BookOpenText size={30} aria-hidden="true" /><h1>还没有会话</h1><p>选择本地文件，开始新的会话。</p><ActionButton variant="primary" onClick={() => setImportOpen(true)}>新建会话</ActionButton></div>}
             {notice && <p className="status-notice" role={notice.includes('无法') || notice.includes('失败') ? 'alert' : 'status'}>{notice}</p>}
           </div>
         </main>
         {!loading && book && <ReaderControls chapterIndex={book.currentIndex} chapterCount={book.chapters.length} onNext={nextChapter} busy={busy} discreet={isConversation} />}
       </div>
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importFile} discreet={isConversation} />
+      <ConversationSettings open={settingsOpen} onOpenChange={setSettingsOpen} ratio={dialogRatio} onSave={saveDialogRatio} />
     </div>
   );
 }

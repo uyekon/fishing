@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DEFAULT_DIALOG_RATIO } from '../lib/dialogRatio';
 import { ConversationChapter } from './ConversationChapter';
 
 const chapters = [
@@ -10,7 +11,7 @@ const chapters = [
 describe('conversation content boundaries', () => {
   it('keeps titles in thought modules and original paragraphs in alternating bubbles only', () => {
     const html = chapters.map((chapter, index) => renderToStaticMarkup(
-      <ConversationChapter chapter={chapter} chapterIndex={index} precedingParagraphs={index * 2} />,
+      <ConversationChapter chapter={chapter} chapterIndex={index} precedingParagraphs={index * 2} ratio={DEFAULT_DIALOG_RATIO} />,
     )).join('');
     const document = new DOMParser().parseFromString(html, 'text/html');
     const thoughts = [...document.querySelectorAll('.thought-module')];
@@ -25,5 +26,17 @@ describe('conversation content boundaries', () => {
         expect([...document.querySelectorAll('*')].filter((node) => node.children.length === 0 && node.textContent === paragraph)).toHaveLength(1);
       }
     }
+  });
+
+  it('uses a custom 2:3 ratio across the chapter boundary', () => {
+    const first = { title: '第一章', paragraphs: ['一', '二'] };
+    const second = { title: '第二章', paragraphs: ['三', '四', '五', '六'] };
+    const html = renderToStaticMarkup(<>
+      <ConversationChapter chapter={first} chapterIndex={0} precedingParagraphs={0} ratio={{ left: 2, right: 3 }} />
+      <ConversationChapter chapter={second} chapterIndex={1} precedingParagraphs={first.paragraphs.length} ratio={{ left: 2, right: 3 }} />
+    </>);
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    expect([...document.querySelectorAll('.conversation-row')].map((row) => row.classList.contains('conversation-row--mine'))).toEqual([true, true, true, false, false, true]);
+    expect([...document.querySelectorAll('.conversation-bubble')].map((bubble) => bubble.textContent)).toEqual(['一', '二', '三', '四', '五', '六']);
   });
 });

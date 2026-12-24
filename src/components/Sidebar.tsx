@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpenText, ChevronDown, ChevronRight, Library, PanelLeftClose, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowUpRight, BookOpenText, ChevronDown, ChevronRight, Library, PanelLeftClose, Plus, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Book } from '../lib/book';
 import { ActionButton, IconButton } from './Buttons';
@@ -13,9 +13,10 @@ type Props = {
   open: boolean;
   onClose: () => void;
   discreet?: boolean;
+  onSettings?: () => void;
 };
 
-export function Sidebar({ books, selectedId, onSelect, onImport, onRemove, onChooseChapter, open, onClose, discreet = false }: Props) {
+export function Sidebar({ books, selectedId, onSelect, onImport, onRemove, onChooseChapter, open, onClose, discreet = false, onSettings }: Props) {
   const [showChapters, setShowChapters] = useState(false);
   const selected = books.find((book) => book.id === selectedId);
   return (
@@ -41,7 +42,7 @@ export function Sidebar({ books, selectedId, onSelect, onImport, onRemove, onCho
             {showChapters && <div className="chapter-list">{selected.chapters.map((chapter, index) => <button key={index} className={`chapter-link ${index === selected.currentIndex ? 'chapter-link--active' : ''}`} title={discreet ? `片段 ${index + 1}` : chapter.title} aria-current={index === selected.currentIndex ? 'location' : undefined} onClick={() => { onChooseChapter(index); onClose(); }}><span>{String(index + 1).padStart(2, '0')}</span><span className="chapter-link-title">{discreet ? `片段 ${index + 1}` : chapter.title}</span></button>)}</div>}
           </div>}
         </nav>
-        <div className="sidebar-bottom"><ShieldCheck className="sidebar-footer-mark" size={18} aria-hidden="true" /><div><strong>{discreet ? '本地会话' : '只属于你的阅读角落'}</strong><span>{discreet ? '内容只保存在此浏览器' : '书籍仅保存在这台设备上'}</span></div></div>
+        <div className="sidebar-bottom">{discreet ? <button className="sidebar-settings" onClick={() => { onClose(); onSettings?.(); }}><Settings2 size={18} aria-hidden="true" /><span>设置</span></button> : <><ShieldCheck className="sidebar-footer-mark" size={18} aria-hidden="true" /><div><strong>只属于你的阅读角落</strong><span>书籍仅保存在这台设备上</span></div></>}</div>
       </aside>
     </>
   );
