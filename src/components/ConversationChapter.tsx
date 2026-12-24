@@ -14,7 +14,7 @@ export function ConversationChapter({ chapter, chapterIndex, precedingParagraphs
       </div>
       <div className="conversation-messages" data-testid="original-text">
         {chapter.paragraphs.map((paragraph, index) => (
-          <div className={`conversation-row conversation-row--${isRightBubble(index + precedingParagraphs, ratio) ? 'mine' : 'reply'}`} key={`${chapterIndex}-${index}`}>
+          <div className={`conversation-row conversation-row--${isRightBubble(index + precedingParagraphs, ratio) ? 'mine' : 'reply'}`} key={`${chapterIndex}-${index}`} data-paragraph-index={index}>
             <p className="conversation-bubble">{paragraph}</p>
           </div>
         ))}

@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { fillNavigationGaps, flattenNavigation, parseNavXhtml, parseNcxNavigation, resolveEpubHref, type NavigationItem, type NavigationSource } from './epubNavigation';
+import type { ReadingProgress } from './readingProgress';
 
 export type Chapter = { title: string; paragraphs: string[] };
 export type Book = {
@@ -10,6 +11,7 @@ export type Book = {
   chapters: Chapter[];
   navigation?: NavigationItem[];
   currentIndex: number;
+  readingProgress?: ReadingProgress;
   importedAt: number;
 };
 
