@@ -29,7 +29,9 @@
 
 对话界面使用同名语义 Token：`--canvas #181818`、`--sidebar #202020`、`--surface #252525`、`--surface-hover #353535`、`--ink #efefed`、`--muted #a6a6a4`、`--line #333333`、`--accent #dba7bb`、`--accent-ink #262025`、`--error #ed9f9b`、`--scrim #000000b0`。新界面的色值只在 `[data-theme='conversation']` 中声明。
 
-以上十一个颜色在 CSS 的三个主题块中分别声明一次；其他规则只引用变量。不使用渐变、发光、毛玻璃，不使用 emoji 当图标。
+以上语义色、滚动条色与品牌色 `--brand-blue` / `--brand-ink` 在 CSS 的三个主题块中分别声明一次；其他规则只引用变量。不使用渐变、发光、毛玻璃，不使用 emoji 当图标。
+
+所有视图的正文、侧栏、目录及弹窗使用圆角滑块与圆角轨道（12px WebKit、`thin` 标准回退）。滑块色 `--scroll-thumb` 与轨道色 `--scroll-track` 在三个主题块中分别声明、彼此适配：Claude 暖色 `#bcb0a2` / `#e9e6df`，GPT 深色 `#606060` / `#2f2f2f`，对话视图 `#5e5459` / `#252525`。左下角「显示设置」的颜色选择器只覆盖当前视图的 `--scroll-thumb`（按视图分别保存于 localStorage，可恢复默认），切换视图时自动使用该视图的默认或自定义色。WebKit 支持时优先保留伪元素样式，旧浏览器走 `scrollbar-color`/`scrollbar-width` 标准回退。局部容器保留 `overflow-y: auto` 和 `overscroll-behavior: contain`；可滚动区域保留键盘焦点。
 
 ## 尺寸与字形
 

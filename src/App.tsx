@@ -11,9 +11,10 @@ import { nextChapterIndex, parseBookFile, type Book } from './lib/book';
 import { conversationName, nameLegacyConversations, nextConversationName } from './lib/conversations';
 import { DIALOG_RATIO_KEY, isDialogRatio, readDialogRatio, type DialogRatio } from './lib/dialogRatio';
 import { sampleBook } from './lib/sample';
+import { readScrollbarColors, saveScrollbarColor, type ScrollbarColors, type ScrollbarTheme } from './lib/scrollbarColor';
 import { listBooks, removeBook, saveBook } from './lib/storage';
 
-type Theme = 'claude' | 'gpt' | 'conversation';
+type Theme = ScrollbarTheme;
 const THEME_KEY = 'hidden-reader-theme';
 const SELECTED_KEY = 'hidden-reader-selected';
 
@@ -38,6 +39,7 @@ export default function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dialogRatio, setDialogRatio] = useState<DialogRatio>(readDialogRatio);
+  const [scrollbarColors, setScrollbarColors] = useState<ScrollbarColors>(readScrollbarColors);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -83,6 +85,14 @@ export default function App() {
     document.title = 'DeepSought';
     try { localStorage.setItem(THEME_KEY, theme); } catch { /* Theme still applies in memory. */ }
   }, [theme]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const override = scrollbarColors[theme];
+    if (override) root.style.setProperty('--scroll-thumb', override);
+    else root.style.removeProperty('--scroll-thumb');
+    return () => { root.style.removeProperty('--scroll-thumb'); };
+  }, [scrollbarColors, theme]);
 
   useEffect(() => {
     try { localStorage.setItem(SELECTED_KEY, selectedId); } catch { /* Selection still applies in memory. */ }
@@ -133,6 +143,13 @@ export default function App() {
     } catch {
       return false;
     }
+  }
+
+  function saveThemeScrollbarColor(color: string | null): boolean {
+    if (!saveScrollbarColor(theme, color)) return false;
+    setScrollbarColors(readScrollbarColors());
+    setNotice('');
+    return true;
   }
 
   useEffect(() => {
@@ -216,7 +233,7 @@ export default function App() {
         {!loading && book && book.chapters.length > 0 && <ReaderControls chapterIndex={book.currentIndex} chapterCount={book.chapters.length} onNext={nextChapter} busy={busy} discreet={isConversation} />}
       </div>
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importFile} discreet={isConversation} />
-      <ConversationSettings open={settingsOpen} onOpenChange={setSettingsOpen} ratio={dialogRatio} onSave={saveDialogRatio} />
+      <ConversationSettings open={settingsOpen} onOpenChange={setSettingsOpen} ratio={dialogRatio} onSave={saveDialogRatio} theme={theme} themeLabel={themeNames[theme]} scrollbarColors={scrollbarColors} onSaveScrollbarColor={saveThemeScrollbarColor} />
     </div>
   );
 }

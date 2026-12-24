@@ -25,5 +25,13 @@ for (const landmark of ['<header', '<main', '<nav', '<aside', '<footer']) {
   if (!all.includes(landmark)) failures.push(`缺少语义标签 ${landmark}`);
 }
 if (!app.includes("event.key !== 'Enter'")) failures.push('缺少 Enter 下一章键盘事件');
+const thumbs = ['claude', 'gpt', 'conversation'].map((theme) => {
+  const block = css.match(new RegExp(`\\[data-theme='${theme}'\\]\\s*\\{([\\s\\S]*?)\\}`));
+  const thumb = block?.[1].match(/--scroll-thumb:\s*(#[0-9a-fA-F]{6})/)?.[1];
+  const track = block?.[1].match(/--scroll-track:\s*(#[0-9a-fA-F]{6})/)?.[1];
+  if (!thumb || !track) failures.push(`${theme} 视图缺少滚动条滑块/轨道色`);
+  return thumb;
+});
+if (new Set(thumbs).size !== 3) failures.push('三个视图的滚动条滑块色应各自适配');
 if (failures.length) { console.error(failures.join('\n')); process.exitCode = 1; }
 else console.log('设计扫描通过：Token、语义标签、键盘路径、裸色值与最小宽度。');

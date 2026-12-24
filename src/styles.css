@@ -15,6 +15,8 @@
   --accent-ink: #ffffff;
   --error: #a54738;
   --scrim: #29262299;
+  --scroll-thumb: #bcb0a2;
+  --scroll-track: #e9e6df;
   --brand-blue: #4d6bfe;
   --brand-ink: #ffffff;
   --font-reading: Georgia, 'Noto Serif SC', 'Songti SC', serif;
@@ -32,6 +34,8 @@
   --accent-ink: #17251f;
   --error: #f0a99a;
   --scrim: #000000a3;
+  --scroll-thumb: #606060;
+  --scroll-track: #2f2f2f;
   --brand-blue: #4d6bfe;
   --brand-ink: #ffffff;
   --font-reading: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -49,6 +53,8 @@
   --accent-ink: #262025;
   --error: #ed9f9b;
   --scrim: #000000b0;
+  --scroll-thumb: #5e5459;
+  --scroll-track: #252525;
   --brand-blue: #4d6bfe;
   --brand-ink: #ffffff;
   --font-reading: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -80,6 +86,15 @@
 /* theme tokens end */
 
 * { box-sizing: border-box; }
+/* Rounded thumb in a rounded track; colors come from each theme block. */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+*::-webkit-scrollbar { width: 12px; height: 12px; background: var(--scroll-track); }
+*::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: var(--radius-pill); }
+*::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: var(--radius-pill); border: 2px solid var(--scroll-track); }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+}
 html, body, #root { height: 100%; min-width: 0; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; font-size: var(--text-sm); line-height: 1.4; background: var(--canvas); color: var(--ink); }
 button, input { font: inherit; }
@@ -218,6 +233,11 @@ button:focus-visible, input:focus-visible, .drop-zone:focus-within, .reading-scr
 .ratio-field input { width: 100%; min-width: 0; background: var(--canvas); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-variant-numeric: tabular-nums; }
 .ratio-field input[aria-invalid='true'] { border-color: var(--error); }
 .ratio-colon { color: var(--muted); font-size: var(--text-lg); line-height: 45px; }
+.scrollbar-color-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-6); }
+.scrollbar-color-field { display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: var(--muted); font-size: var(--text-sm); }
+.scrollbar-color-field input { width: 46px; height: 36px; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--canvas); cursor: pointer; }
+.scrollbar-color-field span:last-child { font-family: ui-monospace, monospace; font-size: var(--text-xs); }
+.scrollbar-color-reset { flex: none; font-size: var(--text-xs); color: var(--muted); }
 .settings-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
 
 [data-theme='gpt'] .brand-mark { border-radius: var(--radius-pill); }
