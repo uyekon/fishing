@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.vite/
+*.local
+*.tsbuildinfo
+qa-*.png
+qa-import.txt
+.DS_Store
+# Host-managed task metadata is not project source.
+.box-agent/
