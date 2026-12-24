@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { fillNavigationGaps, flattenNavigation, parseNavXhtml, parseNcxNavigation, resolveEpubHref, type NavigationItem, type NavigationSource } from './epubNavigation';
 
 export type Chapter = { title: string; paragraphs: string[] };
 export type Book = {
@@ -7,6 +8,7 @@ export type Book = {
   conversationName?: string;
   source: string;
   chapters: Chapter[];
+  navigation?: NavigationItem[];
   currentIndex: number;
   importedAt: number;
 };
@@ -62,21 +64,11 @@ function xml(source: string, kind: DOMParserSupportedType): Document {
   return doc;
 }
 
-function resolvePath(base: string, relative: string): string {
-  const parts = base.split('/').slice(0, -1);
-  for (const segment of decodeURIComponent(relative.split('#')[0]).split('/')) {
-    if (!segment || segment === '.') continue;
-    if (segment === '..') parts.pop();
-    else parts.push(segment);
-  }
-  return parts.join('/');
-}
-
 function textOf(element: Element | null | undefined): string {
   return element?.textContent ? cleanParagraph(element.textContent) : '';
 }
 
-export async function parseEpub(buffer: ArrayBuffer): Promise<{ title: string; chapters: Chapter[] }> {
+export async function parseEpub(buffer: ArrayBuffer): Promise<{ title: string; chapters: Chapter[]; navigation?: NavigationItem[] }> {
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(buffer);
@@ -90,18 +82,35 @@ export async function parseEpub(buffer: ArrayBuffer): Promise<{ title: string; c
   if (!opfPath || !zip.file(opfPath)) throw new Error('EPUB 缺少书籍目录文件。');
   const opf = xml(await zip.file(opfPath)!.async('string'), 'application/xml');
   const title = textOf(opf.getElementsByTagName('dc:title')[0]) || textOf(opf.getElementsByTagName('title')[0]);
-  const manifest = new Map<string, string>();
+  const manifest = new Map<string, { path: string; properties: string; mediaType: string }>();
   for (const item of Array.from(opf.getElementsByTagName('manifest')[0]?.getElementsByTagName('item') ?? [])) {
     const id = item.getAttribute('id');
     const href = item.getAttribute('href');
-    if (id && href) manifest.set(id, resolvePath(opfPath, href));
+    const target = href ? resolveEpubHref(opfPath, href) : null;
+    if (id && target) manifest.set(id, { path: target.path, properties: item.getAttribute('properties') ?? '', mediaType: item.getAttribute('media-type') ?? '' });
   }
-  const spine = Array.from(opf.getElementsByTagName('spine')[0]?.getElementsByTagName('itemref') ?? []);
+  const spineElement = opf.getElementsByTagName('spine')[0];
+  const spine = Array.from(spineElement?.getElementsByTagName('itemref') ?? []);
+  let navigation: NavigationSource[] = [];
+  const navItem = Array.from(manifest.values()).find((item) => item.properties.split(/\s+/).includes('nav'));
+  const isEpub3 = (opf.documentElement.getAttribute('version') ?? '').startsWith('3');
+  const ncxItem = manifest.get(spineElement?.getAttribute('toc') ?? '') ?? Array.from(manifest.values()).find((item) => item.mediaType === 'application/x-dtbncx+xml');
+  for (const item of isEpub3 ? [navItem, ncxItem] : [ncxItem, navItem]) {
+    if (!item || !zip.file(item.path)) continue;
+    try {
+      const doc = xml(await zip.file(item.path)!.async('string'), 'application/xml');
+      navigation = item === navItem ? parseNavXhtml(doc, item.path) : parseNcxNavigation(doc, item.path);
+      if (navigation.length) break;
+    } catch { /* Malformed navigation falls back to the next index or spine. */ }
+  }
+  const targets = flattenNavigation(navigation);
+  const targetsByPath = new Map<string, NavigationSource[]>();
+  for (const target of targets) targetsByPath.set(target.path, [...(targetsByPath.get(target.path) ?? []), target]);
   const chapters: Chapter[] = [];
   let total = 0;
   for (const item of spine) {
     if (item.getAttribute('linear') === 'no') continue;
-    const path = manifest.get(item.getAttribute('idref') ?? '');
+    const path = manifest.get(item.getAttribute('idref') ?? '')?.path;
     const entry = path ? zip.file(path) : null;
     if (!entry) continue;
     const source = await entry.async('string');
@@ -113,20 +122,49 @@ export async function parseEpub(buffer: ArrayBuffer): Promise<{ title: string; c
     if (!body) continue;
     for (const ignored of Array.from(body.querySelectorAll('script, style, nav, aside, svg, math'))) ignored.remove();
     const heading = textOf(body.querySelector('h1, h2, h3'));
-    const paragraphs = Array.from(body.querySelectorAll('p, blockquote, li, h1, h2, h3, h4, h5, h6'))
+    const elements = Array.from(body.querySelectorAll('p, blockquote, li, h1, h2, h3, h4, h5, h6'))
       .filter((node) => !node.parentElement?.closest('p, blockquote, li, h1, h2, h3, h4, h5, h6'))
-      .map(textOf)
-      .filter(Boolean);
+      .filter((node) => textOf(node) && !node.closest('nav'));
+    const paragraphs = elements.map(textOf);
     // Some EPUBs use bare divs instead of paragraphs.
     if (!paragraphs.length) {
       const fallback = textOf(body);
       if (fallback) paragraphs.push(fallback);
     }
+    if (!paragraphs.length) continue;
     total += paragraphs.reduce((sum, paragraph) => sum + paragraph.length, 0);
     if (total > MAX_TEXT_CHARS) throw new Error('书籍正文超过 500 万字，请拆分后再导入。');
-    if (paragraphs.length) chapters.push({ title: heading || `第 ${chapters.length + 1} 节`, paragraphs });
+    const fallbackTitle = heading || `第 ${chapters.length + 1} 节`;
+    const starts = new Map<number, NavigationSource[]>();
+    const readableById = new Map<string, number>();
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index];
+      if (element.id) readableById.set(element.id, index);
+      for (const descendant of Array.from(element.querySelectorAll('[id]'))) readableById.set(descendant.id, index);
+    }
+    for (const target of targetsByPath.get(path ?? '') ?? []) {
+      let index = 0;
+      if (target.anchor) {
+        const readable = readableById.get(target.anchor);
+        if (readable === undefined) continue;
+        index = readable;
+      }
+      starts.set(index, [...(starts.get(index) ?? []), target]);
+    }
+    const offsets = Array.from(new Set([0, ...starts.keys()])).sort((a, b) => a - b);
+    for (let position = 0; position < offsets.length; position++) {
+      const start = offsets[position];
+      const end = offsets[position + 1] ?? paragraphs.length;
+      if (end <= start) continue;
+      const chapterIndex = chapters.length;
+      const atStart = starts.get(start) ?? [];
+      for (const point of atStart) point.chapterIndex = chapterIndex;
+      chapters.push({ title: atStart[0]?.title || fallbackTitle, paragraphs: paragraphs.slice(start, end) });
+    }
   }
   if (!chapters.length) throw new Error('EPUB 中没有可阅读的正文。');
+  const toc = fillNavigationGaps(chapters, navigation);
+  if (toc) return { title, chapters, navigation: toc };
   return { title, chapters };
 }
 
@@ -143,6 +181,7 @@ export async function parseBookFile(file: File): Promise<Book> {
     const parsed = await parseEpub(buffer);
     title = parsed.title || fallbackTitle;
     chapters = parsed.chapters;
+    return { id: crypto.randomUUID(), title, source: file.name, chapters, navigation: parsed.navigation, currentIndex: 0, importedAt: Date.now() };
   } else {
     let text: string;
     try {
