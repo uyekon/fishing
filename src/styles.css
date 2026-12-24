@@ -2,6 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
+/* theme tokens start */
 :root,
 [data-theme='claude'] {
   --canvas: #f8f7f4;
@@ -83,6 +84,43 @@
   --sidebar-width: 260px;
 }
 
+/* 护眼模式：低蓝光暖色纸感，按浅色 / 深色视图分别覆盖语义 Token */
+[data-eye-care='on'] {
+  --canvas: #ece6d5;
+  --sidebar: #e2dac6;
+  --surface: #f3eedf;
+  --surface-hover: #dcd2ba;
+  --ink: #3b352a;
+  --muted: #7b7260;
+  --line: #d5cbb4;
+  --accent: #9c6a46;
+  --accent-ink: #f7f2e6;
+  --error: #9b5341;
+  --scrim: #3b352a99;
+  --scroll-thumb: #b7a98c;
+  --scroll-track: #e2dac6;
+  --brand-blue: #6b7d64;
+  --brand-ink: #f7f2e6;
+}
+[data-eye-care='on'][data-theme='gpt'],
+[data-eye-care='on'][data-theme='conversation'] {
+  --canvas: #26231d;
+  --sidebar: #1e1c17;
+  --surface: #302c24;
+  --surface-hover: #3d382e;
+  --ink: #ded6c5;
+  --muted: #a29886;
+  --line: #403a30;
+  --accent: #b8a079;
+  --accent-ink: #26231d;
+  --error: #d99d87;
+  --scrim: #000000a3;
+  --scroll-thumb: #6b6354;
+  --scroll-track: #302c24;
+  --brand-blue: #6b7d64;
+  --brand-ink: #f7f2e6;
+  color-scheme: dark;
+}
 /* theme tokens end */
 
 * { box-sizing: border-box; }
@@ -180,6 +218,9 @@ button:focus-visible, input:focus-visible, .drop-zone:focus-within, .reading-scr
 .switch-dots { display: inline-flex; gap: 2px; margin-left: var(--space-1); }
 .switch-dots i { display: block; width: 4px; height: 4px; border-radius: var(--radius-pill); background: var(--accent); }
 .switch-dots i:last-child { opacity: .4; }
+.eye-care-switch { border: 1px solid var(--line); border-radius: var(--radius-sm); width: 34px; height: 34px; padding: 0; color: var(--muted); background: transparent; display: inline-flex; align-items: center; justify-content: center; flex: none; transition: background-color .16s ease, color .16s ease; }
+.eye-care-switch:hover { color: var(--ink); background: var(--surface-hover); }
+.eye-care-switch.is-active { color: var(--accent); background: var(--surface-hover); border-color: var(--accent); }
 .topbar-add { color: var(--ink); }
 .mobile-menu { display: none; }
 .reading-scroll { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
@@ -246,6 +287,10 @@ button:focus-visible, input:focus-visible, .drop-zone:focus-within, .reading-scr
 .scrollbar-color-field input { width: 46px; height: 36px; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--canvas); cursor: pointer; }
 .scrollbar-color-field span:last-child { font-family: ui-monospace, monospace; font-size: var(--text-xs); }
 .scrollbar-color-reset { flex: none; font-size: var(--text-xs); color: var(--muted); }
+.eye-care-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-6); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--canvas); }
+.eye-care-label { display: grid; gap: 2px; min-width: 0; color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
+.eye-care-label small { color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+.eye-care-toggle { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .settings-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
 
 [data-theme='gpt'] .brand-mark { border-radius: var(--radius-pill); }

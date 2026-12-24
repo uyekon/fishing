@@ -1,4 +1,4 @@
-import { BookOpenText, ChevronDown, Menu, Plus, Settings2 } from 'lucide-react';
+import { BookOpenText, ChevronDown, Eye, Menu, Plus, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionButton, IconButton } from './components/Buttons';
 import { ChapterMessage } from './components/ChapterMessage';
@@ -10,6 +10,7 @@ import { Sidebar } from './components/Sidebar';
 import { nextChapterIndex, parseBookFile, type Book } from './lib/book';
 import { conversationName, nameLegacyConversations, nextConversationName } from './lib/conversations';
 import { DIALOG_RATIO_KEY, isDialogRatio, readDialogRatio, type DialogRatio } from './lib/dialogRatio';
+import { EYE_CARE_KEY, readEyeCare, saveEyeCare } from './lib/eyeCare';
 import { sampleBook } from './lib/sample';
 import { captureProgress, progressChanged, scrollTopForProgress, type ReadingProgress } from './lib/readingProgress';
 import { readScrollbarColors, saveScrollbarColor, type ScrollbarColors, type ScrollbarTheme } from './lib/scrollbarColor';
@@ -35,6 +36,7 @@ function readSelected(): string {
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(readTheme);
+  const [eyeCare, setEyeCare] = useState<boolean>(readEyeCare);
   const [books, setBooks] = useState<Book[]>([sampleBook]);
   const [selectedId, setSelectedId] = useState(readSelected);
   const [importOpen, setImportOpen] = useState(false);
@@ -170,11 +172,25 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
+    if (eyeCare) root.dataset.eyeCare = 'on';
+    else delete root.dataset.eyeCare;
+    try { localStorage.setItem(EYE_CARE_KEY, eyeCare ? '1' : '0'); } catch { /* Eye care still applies in memory. */ }
+  }, [eyeCare]);
+
+  // 护眼模式优先使用自身低蓝光滚动条色，避免自定义亮色破坏护眼；关闭后恢复视图自定义色
+  useEffect(() => {
+    const root = document.documentElement;
     const override = scrollbarColors[theme];
-    if (override) root.style.setProperty('--scroll-thumb', override);
+    if (!eyeCare && override) root.style.setProperty('--scroll-thumb', override);
     else root.style.removeProperty('--scroll-thumb');
     return () => { root.style.removeProperty('--scroll-thumb'); };
-  }, [scrollbarColors, theme]);
+  }, [scrollbarColors, theme, eyeCare]);
+
+  function toggleEyeCare(enabled: boolean) {
+    setEyeCare(enabled);
+    saveEyeCare(enabled);
+    setNotice('');
+  }
 
   useEffect(() => {
     try { localStorage.setItem(SELECTED_KEY, selectedId); } catch { /* Selection still applies in memory. */ }
@@ -314,7 +330,7 @@ export default function App() {
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-start"><IconButton className="mobile-menu" label="打开侧栏" icon={<Menu size={20} />} onClick={() => setSidebarOpen(true)} /><span className="workspace-title"><span>{book ? conversationName(book) : 'DeepSought'}</span><ChevronDown size={14} aria-hidden="true" /></span></div>
-          <div className="topbar-actions"><button className="theme-switch" onClick={() => setTheme((previous) => nextTheme[previous])} aria-label={`切换到 ${themeNames[nextTheme[theme]]}`} title={`切换到 ${themeNames[nextTheme[theme]]}`}><Settings2 size={15} aria-hidden="true" /><span>{themeNames[theme]}</span><span className="switch-dots" aria-hidden="true"><i /><i /></span></button><IconButton className="topbar-add" label="新建对话" icon={<Plus size={19} />} onClick={() => { void createConversation(); }} /></div>
+          <div className="topbar-actions"><button className="theme-switch" onClick={() => setTheme((previous) => nextTheme[previous])} aria-label={`切换到 ${themeNames[nextTheme[theme]]}`} title={`切换到 ${themeNames[nextTheme[theme]]}`}><Settings2 size={15} aria-hidden="true" /><span>{themeNames[theme]}</span><span className="switch-dots" aria-hidden="true"><i /><i /></span></button><IconButton className={`eye-care-switch${eyeCare ? ' is-active' : ''}`} label={eyeCare ? '关闭护眼模式' : '开启护眼模式'} icon={<Eye size={17} />} aria-pressed={eyeCare} onClick={() => toggleEyeCare(!eyeCare)} /><IconButton className="topbar-add" label="新建对话" icon={<Plus size={19} />} onClick={() => { void createConversation(); }} /></div>
         </header>
         <main className="reading-scroll" ref={contentRef} id="main-content" tabIndex={0} aria-label="对话内容">
           <div className="reading-container">
@@ -328,7 +344,7 @@ export default function App() {
         {!loading && book && book.chapters.length > 0 && <ReaderControls chapterIndex={book.currentIndex} chapterCount={book.chapters.length} onNext={nextChapter} busy={busy} discreet={isConversation} />}
       </div>
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importFile} discreet={isConversation} />
-      <ConversationSettings open={settingsOpen} onOpenChange={setSettingsOpen} ratio={dialogRatio} onSave={saveDialogRatio} theme={theme} themeLabel={themeNames[theme]} scrollbarColors={scrollbarColors} onSaveScrollbarColor={saveThemeScrollbarColor} />
+      <ConversationSettings open={settingsOpen} onOpenChange={setSettingsOpen} ratio={dialogRatio} onSave={saveDialogRatio} theme={theme} themeLabel={themeNames[theme]} scrollbarColors={scrollbarColors} onSaveScrollbarColor={saveThemeScrollbarColor} eyeCare={eyeCare} onToggleEyeCare={toggleEyeCare} />
     </div>
   );
 }
