@@ -1,7 +1,8 @@
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Library, PanelLeftClose, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Book } from '../lib/book';
 import { conversationName } from '../lib/conversations';
+import type { NavigationItem } from '../lib/epubNavigation';
 import { ActionButton, IconButton } from './Buttons';
 import { SharkMark } from './SharkMark';
 
@@ -21,6 +22,7 @@ type Props = {
 
 export function Sidebar({ books, selectedId, onSelect, onNew, onRename, onRemove, onChooseChapter, open, onClose, discreet = false, onSettings }: Props) {
   const [showChapters, setShowChapters] = useState(false);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [renameError, setRenameError] = useState('');
@@ -35,6 +37,18 @@ export function Sidebar({ books, selectedId, onSelect, onNew, onRename, onRemove
     setRenaming(false);
     if (saved) { setEditingId(null); setRenameError(''); }
     else setRenameError('无法保存会话名，请检查浏览器存储权限。');
+  }
+  function renderNavigation(items: NavigationItem[], depth = 0, parentKey = ''): ReactNode {
+    return items.map((entry, index) => {
+      const key = `${selectedId}:${parentKey}/${index}`;
+      const open = expanded[key] ?? entry.children.some((child) => child.chapterIndex === selected?.currentIndex);
+      return <div className="toc-entry" key={key}>
+      <button className={`chapter-link chapter-link--depth-${Math.min(depth, 3)} ${entry.chapterIndex === selected?.currentIndex ? 'chapter-link--active' : ''}`} title={entry.title} aria-current={entry.chapterIndex === selected?.currentIndex ? 'location' : undefined} onClick={() => { onChooseChapter(entry.chapterIndex); onClose(); }}>
+        <span className="chapter-link-title">{entry.title}</span>
+      </button>
+      {entry.children.length > 0 && <><button className="toc-toggle" aria-label={`${open ? '收起' : '展开'} ${entry.title} 的子目录`} aria-expanded={open} onClick={() => setExpanded((value) => ({ ...value, [key]: !open }))}>{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>{open && <div className="toc-children">{renderNavigation(entry.children, depth + 1, `${parentKey}/${index}`)}</div>}</>}
+    </div>;
+    });
   }
   return (
     <>
@@ -64,7 +78,7 @@ export function Sidebar({ books, selectedId, onSelect, onNew, onRename, onRemove
           </div>
           {selected && <div className="chapters-group">
             <button className="chapters-toggle" onClick={() => setShowChapters((value) => !value)} aria-expanded={showChapters}><span>消息记录</span><span className="chapters-count">{selected.chapters.length}</span>{showChapters ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
-            {showChapters && <div className="chapter-list" tabIndex={0} role="region" aria-label="章节目录">{selected.chapters.map((chapter, index) => <button key={index} className={`chapter-link ${index === selected.currentIndex ? 'chapter-link--active' : ''}`} title={chapter.title} aria-current={index === selected.currentIndex ? 'location' : undefined} onClick={() => { onChooseChapter(index); onClose(); }}><span>{String(index + 1).padStart(2, '0')}</span><span className="chapter-link-title">{chapter.title}</span></button>)}</div>}
+            {showChapters && <div className="chapter-list" tabIndex={0} role="region" aria-label="章节目录">{selected.navigation ? renderNavigation(selected.navigation) : selected.chapters.map((chapter, index) => <button key={index} className={`chapter-link ${index === selected.currentIndex ? 'chapter-link--active' : ''}`} title={chapter.title} aria-current={index === selected.currentIndex ? 'location' : undefined} onClick={() => { onChooseChapter(index); onClose(); }}><span>{String(index + 1).padStart(2, '0')}</span><span className="chapter-link-title">{chapter.title}</span></button>)}</div>}
           </div>}
         </nav>
         <div className="sidebar-bottom"><button className="sidebar-settings" onClick={() => { onClose(); onSettings?.(); }}><Settings2 size={18} aria-hidden="true" /><span>设置</span></button></div>

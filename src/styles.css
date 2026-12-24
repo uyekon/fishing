@@ -149,6 +149,14 @@ button:focus-visible, input:focus-visible, .drop-zone:focus-within, .reading-scr
 .chapter-link--active { color: var(--accent); background: var(--surface-hover); }
 .chapter-link > span:first-child { font-family: ui-monospace, monospace; }
 .chapter-link-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-entry { min-width: 0; position: relative; }
+.toc-entry > .chapter-link { padding-right: var(--space-8); }
+.toc-toggle { position: absolute; right: var(--space-1); top: var(--space-1); width: 24px; height: 24px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); border-radius: var(--radius-sm); }
+.toc-toggle:hover { background: var(--surface-hover); color: var(--ink); }
+.toc-children { border-left: 1px solid var(--line); margin-left: var(--space-4); }
+.chapter-link--depth-1 { padding-left: var(--space-5); }
+.chapter-link--depth-2 { padding-left: var(--space-6); }
+.chapter-link--depth-3 { padding-left: var(--space-8); }
 .sidebar-bottom { border-top: 1px solid var(--line); margin: 0 var(--space-4); padding: var(--space-5) 0 var(--space-6); display: flex; gap: var(--space-3); align-items: flex-start; }
 .sidebar-footer-mark { color: var(--accent); flex: none; margin-top: 2px; }
 .sidebar-bottom div { display: grid; gap: var(--space-1); }
