@@ -1,19 +1,22 @@
-import { BookOpenText, ChevronDown, Eye, Menu, Plus, Settings2 } from 'lucide-react';
+import { BookOpenText, Check, Eye, Highlighter, Menu, NotebookPen, Palette, Plus, StickyNote, Trash2, Underline, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionButton, IconButton } from './components/Buttons';
 import { ChapterMessage } from './components/ChapterMessage';
 import { ConversationChapter } from './components/ConversationChapter';
 import { ConversationSettings } from './components/ConversationSettings';
 import { ImportDialog } from './components/ImportDialog';
+import { NotesDialog } from './components/NotesDialog';
 import { ReaderControls } from './components/ReaderControls';
 import { Sidebar } from './components/Sidebar';
 import { nextChapterIndex, parseBookFile, type Book } from './lib/book';
 import { conversationName, nameLegacyConversations, nextConversationName } from './lib/conversations';
 import { DIALOG_RATIO_KEY, isDialogRatio, readDialogRatio, type DialogRatio } from './lib/dialogRatio';
 import { EYE_CARE_KEY, readEyeCare, saveEyeCare } from './lib/eyeCare';
+import { addOrReplaceHighlights, removeHighlight, updateHighlight, type Highlight, type HighlightStyle } from './lib/highlights';
 import { sampleBook } from './lib/sample';
 import { captureProgress, progressChanged, scrollTopForProgress, type ReadingProgress } from './lib/readingProgress';
 import { readScrollbarColors, saveScrollbarColor, type ScrollbarColors, type ScrollbarTheme } from './lib/scrollbarColor';
+import { applyScrollShortcut, isShortcutTargetBlocked, resolveScrollShortcut } from './lib/scrollShortcuts';
 import { listBooks, removeBook, saveBook } from './lib/storage';
 
 type Theme = ScrollbarTheme;
@@ -41,6 +44,9 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(readSelected);
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [selectionDraft, setSelectionDraft] = useState<{ slices: Array<{ chapterIndex: number; paragraphIndex: number; start: number; end: number; text: string }>; x: number; y: number; placeAbove: boolean } | null>(null);
+  const [activeMark, setActiveMark] = useState<{ mark: Highlight; x: number; y: number; editingNote: boolean; noteText: string } | null>(null);
   const [dialogRatio, setDialogRatio] = useState<DialogRatio>(readDialogRatio);
   const [scrollbarColors, setScrollbarColors] = useState<ScrollbarColors>(readScrollbarColors);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -108,7 +114,7 @@ export default function App() {
       });
     });
     return () => { cancelAnimationFrame(frame); cancelAnimationFrame(innerFrame); suppressScrollRef.current = false; };
-  }, [book?.id, book?.currentIndex, loading, captureCurrentProgress]);
+  }, [book?.id, book?.currentIndex, loading, theme, dialogRatio, captureCurrentProgress]);
 
   // 滚动停止 250ms 后保存章内位置；切后台或关闭页面时立刻补存
   useEffect(() => {
@@ -153,7 +159,7 @@ export default function App() {
       if (!active) return;
       const ordered = stored.filter((item) => item.id !== sampleBook.id).sort((a, b) => b.importedAt - a.importedAt);
       const savedSample = stored.find((item) => item.id === sampleBook.id);
-      const restoredSample = savedSample && savedSample.chapters.length === sampleBook.chapters.length ? { ...sampleBook, currentIndex: savedSample.currentIndex, readingProgress: savedSample.readingProgress, conversationName: savedSample.conversationName } : sampleBook;
+      const restoredSample = savedSample && savedSample.chapters.length === sampleBook.chapters.length ? { ...sampleBook, currentIndex: savedSample.currentIndex, readingProgress: savedSample.readingProgress, conversationName: savedSample.conversationName, highlights: savedSample.highlights } : sampleBook;
       const restored = nameLegacyConversations([...ordered, restoredSample]);
       setBooks(restored);
       setSelectedId((previous) => restored.some((item) => item.id === previous) ? previous : sampleBook.id);
@@ -207,7 +213,7 @@ export default function App() {
     const updated: Book = {
       ...latest,
       currentIndex: index,
-      readingProgress: { chapterIndex: index, paragraphIndex: 0, offset: -16, updatedAt: Date.now() },
+      readingProgress: undefined,
     };
     replaceBook(updated);
     try {
@@ -224,11 +230,15 @@ export default function App() {
     if (book) void chooseChapter(nextChapterIndex(book.currentIndex, book.chapters.length));
   }, [book, chooseChapter]);
 
+  const switchTheme = useCallback(() => {
+    captureCurrentProgress();
+    setTheme((previous) => nextTheme[previous]);
+  }, [captureCurrentProgress]);
+
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
-      if (event.key !== 'Enter' || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || importOpen || settingsOpen || sidebarOpen || busyRef.current) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && (target.closest('button, a, input, textarea, select, [contenteditable="true"], [role="dialog"], .sidebar-nav, .chapter-list'))) return;
+      if (event.key !== 'Enter' || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || importOpen || settingsOpen || notesOpen || sidebarOpen || busyRef.current) return;
+      if (isShortcutTargetBlocked(event.target)) return;
       if (book && book.currentIndex < book.chapters.length - 1) {
         event.preventDefault();
         nextChapter();
@@ -236,7 +246,23 @@ export default function App() {
     }
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [book, importOpen, settingsOpen, sidebarOpen, nextChapter]);
+  }, [book, importOpen, settingsOpen, notesOpen, sidebarOpen, nextChapter]);
+
+  useEffect(() => {
+    function handleScrollShortcut(event: KeyboardEvent) {
+      if (importOpen || settingsOpen || notesOpen || sidebarOpen || loading || !book || book.chapters.length === 0) return;
+      if (isShortcutTargetBlocked(event.target)) return;
+      const action = resolveScrollShortcut(event);
+      if (!action) return;
+      const scroller = contentRef.current;
+      if (!scroller) return;
+      event.preventDefault();
+      const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      applyScrollShortcut(scroller, action, { instant: event.repeat || reducedMotion });
+    }
+    window.addEventListener('keydown', handleScrollShortcut);
+    return () => window.removeEventListener('keydown', handleScrollShortcut);
+  }, [book, importOpen, settingsOpen, notesOpen, sidebarOpen, loading]);
 
   function saveDialogRatio(ratio: DialogRatio): boolean {
     if (!isDialogRatio(ratio)) return false;
@@ -258,10 +284,136 @@ export default function App() {
   }
 
   useEffect(() => {
-    function closeOnEscape(event: KeyboardEvent) { if (event.key === 'Escape') setSidebarOpen(false); }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+        setSelectionDraft(null);
+        setActiveMark(null);
+      }
+    }
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, []);
+
+  useEffect(() => {
+    function handlePointerDown(event: MouseEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest('.selection-popover, [data-highlight-id]')) return;
+      setActiveMark(null);
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, []);
+
+  const updateBookHighlights = useCallback((updater: (current: Highlight[]) => Highlight[]) => {
+    const target = booksRef.current.find((item) => item.id === selectedIdRef.current);
+    if (!target) return;
+    const nextHighlights = updater(target.highlights ?? []);
+    const updated: Book = { ...target, highlights: nextHighlights };
+    replaceBook(updated);
+    void queueSave(() => saveBook(updated)).catch(() => {
+      setNotice('标注无法保存，请检查浏览器存储权限。');
+    });
+  }, [queueSave, replaceBook]);
+
+  const inspectSelection = useCallback(() => {
+    const scroller = contentRef.current;
+    const selection = window.getSelection();
+    if (!scroller || !selection || selection.isCollapsed || selection.rangeCount === 0) {
+      setSelectionDraft(null);
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    const paragraphs = Array.from(scroller.querySelectorAll<HTMLElement>('[data-paragraph-index]'));
+    const slices: Array<{ chapterIndex: number; paragraphIndex: number; start: number; end: number; text: string }> = [];
+
+    for (const paragraphEl of paragraphs) {
+      if (!range.intersectsNode(paragraphEl)) continue;
+      const chapterEl = paragraphEl.closest<HTMLElement>('[data-chapter-index]');
+      if (!chapterEl) continue;
+
+      const nodeRange = document.createRange();
+      nodeRange.selectNodeContents(paragraphEl);
+      if (range.compareBoundaryPoints(Range.START_TO_START, nodeRange) > 0) {
+        nodeRange.setStart(range.startContainer, range.startOffset);
+      }
+      if (range.compareBoundaryPoints(Range.END_TO_END, nodeRange) < 0) {
+        nodeRange.setEnd(range.endContainer, range.endOffset);
+      }
+
+      const preRange = document.createRange();
+      preRange.selectNodeContents(paragraphEl);
+      preRange.setEnd(nodeRange.startContainer, nodeRange.startOffset);
+      const start = preRange.toString().length;
+      const text = nodeRange.toString();
+      const end = start + text.length;
+      if (text.trim() && end > start) {
+        slices.push({
+          chapterIndex: Number(chapterEl.dataset.chapterIndex) || 0,
+          paragraphIndex: Number(paragraphEl.dataset.paragraphIndex) || 0,
+          start,
+          end,
+          text,
+        });
+      }
+    }
+
+    if (slices.length === 0) {
+      setSelectionDraft(null);
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+    const x = Math.min(window.innerWidth - 140, Math.max(140, rect.left + rect.width / 2));
+    const placeAbove = rect.bottom + 64 > window.innerHeight - 72 && rect.top > 110;
+    const y = placeAbove ? Math.max(76, rect.top - 10) : rect.bottom + 10;
+    setSelectionDraft({ slices, x, y, placeAbove });
+    setActiveMark(null);
+  }, []);
+
+  function commitSelectionMark(style: HighlightStyle, openNote = false) {
+    if (!selectionDraft || selectionDraft.slices.length === 0) return;
+    const now = Date.now();
+    const created: Highlight[] = selectionDraft.slices.map((slice, index) => ({
+      id: crypto.randomUUID(),
+      chapterIndex: slice.chapterIndex,
+      paragraphIndex: slice.paragraphIndex,
+      start: slice.start,
+      end: slice.end,
+      text: slice.text,
+      style,
+      createdAt: now + index,
+    }));
+    updateBookHighlights((current) => addOrReplaceHighlights(current, created));
+    window.getSelection()?.removeAllRanges();
+    if (openNote) {
+      setActiveMark({ mark: created[0], x: selectionDraft.x, y: selectionDraft.y, editingNote: true, noteText: '' });
+    }
+    setSelectionDraft(null);
+  }
+
+  function handleSelectExistingMark(mark: Highlight, anchor: HTMLElement) {
+    const rect = anchor.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - 150, Math.max(150, rect.left + rect.width / 2));
+    const y = Math.max(76, rect.top - 10);
+    setSelectionDraft(null);
+    setActiveMark({ mark, x, y, editingNote: false, noteText: mark.note ?? '' });
+  }
+
+  function jumpToHighlight(chapterIndex: number, paragraphIndex: number) {
+    const scrollTarget = () => {
+      requestAnimationFrame(() => {
+        const scroller = contentRef.current;
+        const target = scroller?.querySelector<HTMLElement>(`[data-chapter-index="${chapterIndex}"] [data-paragraph-index="${paragraphIndex}"]`);
+        target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+    };
+    if (book && chapterIndex > book.currentIndex) {
+      void chooseChapter(chapterIndex).then(scrollTarget);
+    } else {
+      scrollTarget();
+    }
+  }
 
   async function importFile(file: File) {
     const parsed = await parseBookFile(file);
@@ -329,14 +481,15 @@ export default function App() {
       <Sidebar books={books} selectedId={book?.id ?? sampleBook.id} onSelect={selectBook} onNew={() => { void createConversation(); }} onRename={renameConversation} onRemove={(id) => { void deleteBook(id); }} onChooseChapter={(index) => { void chooseChapter(index); }} open={sidebarOpen} onClose={() => setSidebarOpen(false)} discreet={isConversation} onSettings={() => setSettingsOpen(true)} />
       <div className="workspace">
         <header className="topbar">
-          <div className="topbar-start"><IconButton className="mobile-menu" label="打开侧栏" icon={<Menu size={20} />} onClick={() => setSidebarOpen(true)} /><span className="workspace-title"><span>{book ? conversationName(book) : 'DeepSought'}</span><ChevronDown size={14} aria-hidden="true" /></span></div>
-          <div className="topbar-actions"><button className="theme-switch" onClick={() => setTheme((previous) => nextTheme[previous])} aria-label={`切换到 ${themeNames[nextTheme[theme]]}`} title={`切换到 ${themeNames[nextTheme[theme]]}`}><Settings2 size={15} aria-hidden="true" /><span>{themeNames[theme]}</span><span className="switch-dots" aria-hidden="true"><i /><i /></span></button><IconButton className={`eye-care-switch${eyeCare ? ' is-active' : ''}`} label={eyeCare ? '关闭护眼模式' : '开启护眼模式'} icon={<Eye size={17} />} aria-pressed={eyeCare} onClick={() => toggleEyeCare(!eyeCare)} /><IconButton className="topbar-add" label="新建对话" icon={<Plus size={19} />} onClick={() => { void createConversation(); }} /></div>
+          <div className="topbar-start"><IconButton className="mobile-menu" label="打开侧栏" icon={<Menu size={20} />} onClick={() => setSidebarOpen(true)} /><span className="workspace-title"><span>{book ? conversationName(book) : 'DeepSought'}</span></span></div>
+          <div className="topbar-actions"><button className="theme-switch" onClick={switchTheme} aria-label={`切换到 ${themeNames[nextTheme[theme]]}`} title={`切换到 ${themeNames[nextTheme[theme]]}`}><Palette size={15} aria-hidden="true" /><span>{themeNames[theme]}</span><span className="switch-dots" aria-hidden="true"><i /><i /></span></button><IconButton className="notes-trigger" label="划线与笔记" icon={<NotebookPen size={17} />} onClick={() => setNotesOpen(true)} /><IconButton className={`eye-care-switch${eyeCare ? ' is-active' : ''}`} label={eyeCare ? '关闭护眼模式' : '开启护眼模式'} icon={<Eye size={17} />} aria-pressed={eyeCare} onClick={() => toggleEyeCare(!eyeCare)} /><IconButton className="topbar-add" label="新建对话" icon={<Plus size={19} />} onClick={() => { void createConversation(); }} /></div>
         </header>
-        <main className="reading-scroll" ref={contentRef} id="main-content" tabIndex={0} aria-label="对话内容">
+        <main className="reading-scroll" ref={contentRef} id="main-content" tabIndex={0} aria-label="对话内容" onMouseUp={inspectSelection} onKeyUp={inspectSelection}>
           <div className="reading-container">
             {loading ? <div className="state-panel" role="status"><BookOpenText size={26} aria-hidden="true" /><p>正在加载会话…</p></div> : book?.chapters.length === 0 ? <div className="state-panel"><BookOpenText size={30} aria-hidden="true" /><h1>新对话</h1><p>导入本地 TXT 或 EPUB 后，在这里显示原文。</p><ActionButton variant="primary" onClick={() => setImportOpen(true)}>导入原文</ActionButton></div> : book ? book.chapters.slice(0, book.currentIndex + 1).map((chapter, index) => {
               const precedingParagraphs = book.chapters.slice(0, index).reduce((sum, previous) => sum + previous.paragraphs.length, 0);
-              return isConversation ? <ConversationChapter key={`${book.id}:${index}`} chapter={chapter} chapterIndex={index} precedingParagraphs={precedingParagraphs} ratio={dialogRatio} /> : <ChapterMessage key={`${book.id}:${index}`} book={book} chapter={chapter} chapterIndex={index} precedingParagraphs={precedingParagraphs} ratio={dialogRatio} isSample={book.id === sampleBook.id} />;
+              const chapterHighlights = book.highlights?.filter((item) => item.chapterIndex === index);
+              return isConversation ? <ConversationChapter key={`${book.id}:${index}`} chapter={chapter} chapterIndex={index} precedingParagraphs={precedingParagraphs} ratio={dialogRatio} highlights={chapterHighlights} onSelectMark={handleSelectExistingMark} /> : <ChapterMessage key={`${book.id}:${index}`} book={book} chapter={chapter} chapterIndex={index} precedingParagraphs={precedingParagraphs} ratio={dialogRatio} isSample={book.id === sampleBook.id} highlights={chapterHighlights} onSelectMark={handleSelectExistingMark} />;
             }) : <div className="state-panel"><BookOpenText size={30} aria-hidden="true" /><h1>还没有会话</h1><ActionButton variant="primary" onClick={() => { void createConversation(); }}>新建对话</ActionButton></div>}
             {notice && <p className="status-notice" role={notice.includes('无法') || notice.includes('失败') ? 'alert' : 'status'}>{notice}</p>}
           </div>
@@ -345,6 +498,83 @@ export default function App() {
       </div>
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importFile} discreet={isConversation} />
       <ConversationSettings open={settingsOpen} onOpenChange={setSettingsOpen} ratio={dialogRatio} onSave={saveDialogRatio} theme={theme} themeLabel={themeNames[theme]} scrollbarColors={scrollbarColors} onSaveScrollbarColor={saveThemeScrollbarColor} eyeCare={eyeCare} onToggleEyeCare={toggleEyeCare} />
+      <NotesDialog
+        open={notesOpen}
+        onOpenChange={setNotesOpen}
+        conversationLabel={book ? conversationName(book) : 'DeepSought'}
+        chapters={book?.chapters ?? []}
+        highlights={book?.highlights ?? []}
+        onJumpTo={jumpToHighlight}
+        onUpdateNote={(id, note) => updateBookHighlights((current) => updateHighlight(current, id, { note }))}
+        onToggleStyle={(id) => updateBookHighlights((current) => {
+          const target = current.find((item) => item.id === id);
+          if (!target) return current;
+          return updateHighlight(current, id, { style: target.style === 'highlight' ? 'underline' : 'highlight' });
+        })}
+        onRemove={(id) => updateBookHighlights((current) => removeHighlight(current, id))}
+      />
+      {selectionDraft && (
+        <div className={`selection-popover${selectionDraft.placeAbove ? ' selection-popover--above' : ''}`} style={{ left: selectionDraft.x, top: selectionDraft.y }} role="toolbar" aria-label="划词标注工具">
+          <button type="button" className="selection-action" onMouseDown={(e) => e.preventDefault()} onClick={() => commitSelectionMark('highlight')}><Highlighter size={14} aria-hidden="true" /><span>高亮</span></button>
+          <button type="button" className="selection-action" onMouseDown={(e) => e.preventDefault()} onClick={() => commitSelectionMark('underline')}><Underline size={14} aria-hidden="true" /><span>划线</span></button>
+          <button type="button" className="selection-action" onMouseDown={(e) => e.preventDefault()} onClick={() => commitSelectionMark('highlight', true)}><StickyNote size={14} aria-hidden="true" /><span>记笔记</span></button>
+        </div>
+      )}
+      {activeMark && (
+        <div className="selection-popover selection-popover--above selection-popover--mark" style={{ left: activeMark.x, top: activeMark.y }} role="dialog" aria-label="编辑标注">
+          {activeMark.editingNote ? (
+            <form
+              className="popover-note-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                updateBookHighlights((current) => updateHighlight(current, activeMark.mark.id, { note: activeMark.noteText.trim() }));
+                setActiveMark(null);
+              }}
+            >
+              <input
+                type="text"
+                value={activeMark.noteText}
+                onChange={(event) => setActiveMark((prev) => prev ? { ...prev, noteText: event.target.value } : null)}
+                placeholder="输入笔记…"
+                aria-label="标注笔记"
+                autoFocus
+              />
+              <IconButton label="保存笔记" icon={<Check size={14} />} type="submit" />
+              <IconButton label="取消" icon={<X size={14} />} type="button" onClick={() => setActiveMark(null)} />
+            </form>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="selection-action"
+                onClick={() => {
+                  const nextStyle: HighlightStyle = activeMark.mark.style === 'highlight' ? 'underline' : 'highlight';
+                  updateBookHighlights((current) => updateHighlight(current, activeMark.mark.id, { style: nextStyle }));
+                  setActiveMark((prev) => prev ? { ...prev, mark: { ...prev.mark, style: nextStyle } } : null);
+                }}
+              >
+                {activeMark.mark.style === 'highlight' ? <Underline size={14} aria-hidden="true" /> : <Highlighter size={14} aria-hidden="true" />}
+                <span>{activeMark.mark.style === 'highlight' ? '改划线' : '改高亮'}</span>
+              </button>
+              <button type="button" className="selection-action" onClick={() => setActiveMark((prev) => prev ? { ...prev, editingNote: true } : null)}>
+                <StickyNote size={14} aria-hidden="true" />
+                <span>{activeMark.mark.note ? '改笔记' : '写笔记'}</span>
+              </button>
+              <button
+                type="button"
+                className="selection-action selection-action--danger"
+                onClick={() => {
+                  updateBookHighlights((current) => removeHighlight(current, activeMark.mark.id));
+                  setActiveMark(null);
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>删除</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -15,8 +15,8 @@ export function ReaderControls({ chapterIndex, chapterCount, onNext, busy, discr
     <footer className="composer-wrap">
       <div className="composer-inner">
         <div className="composer">
-          <span className="composer-hint">{busy ? '正在保存进度…' : hasNext ? discreet ? '输入消息… · Enter 继续' : '按 Enter，继续下一章' : discreet ? '已经看到最后一段' : '已到最后一章'}</span>
-          <IconButton className="send-button" label={hasNext ? discreet ? '继续对话' : '下一章' : '已到最后一段'} icon={<ArrowUp size={18} strokeWidth={2} />} onClick={onNext} disabled={!hasNext || busy} />
+          <span className="composer-hint">{busy ? '正在保存进度…' : hasNext ? '输入消息… · Enter 继续' : '已经看到最后一段'}</span>
+          <IconButton className="send-button" label={hasNext ? '继续对话' : '已到最后一段'} icon={<ArrowUp size={18} strokeWidth={2} />} onClick={onNext} disabled={!hasNext || busy} />
         </div>
         {!discreet && <div className="composer-foot"><span><LockKeyhole size={12} aria-hidden="true" /> 内容仅保存在此浏览器</span><span>{hasNext && <><CornerDownLeft size={12} aria-hidden="true" /> Enter 继续</>}</span></div>}
       </div>

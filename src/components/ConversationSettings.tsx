@@ -75,6 +75,10 @@ export function ConversationSettings({ open, onOpenChange, ratio, onSave, theme,
               <label className="eye-care-label" htmlFor="eye-care-toggle"><span>护眼模式</span><small>降低蓝光与对比度，暖色纸感；即时生效</small></label>
               <input id="eye-care-toggle" className="eye-care-toggle" type="checkbox" checked={eyeCare} onChange={(event) => onToggleEyeCare(event.target.checked)} />
             </div>
+            <div className="shortcuts-hint">
+              <span>快捷键</span>
+              <small>Space / PageDown 向下翻页 · Shift+Space / PageUp 向上翻页 · ↑↓ / J K 滚动 · Home / End 首尾 · Enter 下一章</small>
+            </div>
             {error && <p id="ratio-error" className="form-error" role="alert">{error}</p>}
             <div className="settings-actions"><ActionButton type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</ActionButton><ActionButton type="submit" variant="primary">保存设置</ActionButton></div>
           </form>
